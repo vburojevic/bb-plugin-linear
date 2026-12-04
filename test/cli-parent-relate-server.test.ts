@@ -245,3 +245,35 @@ describe("bb linear issue", () => {
     expect(other.output).not.toContain("Parent:");
   });
 });
+
+describe("bb linear set --description", () => {
+  it("replaces the description, keeping its line breaks", async () => {
+    const { run, updates } = await fixture();
+    const text = "## Outcome\n\n```mermaid\nflowchart LR\n  a --> b\n```";
+    const result = await run(["set", "ENG-2", "--description", text]);
+    expect(result.exitCode).toBe(0);
+    expect(updates).toEqual([{ issueId: "b", input: { description: text } }]);
+    expect(result.output).toContain("ENG-2: changed description.");
+  });
+
+  it("clears the description with none", async () => {
+    const { run, updates } = await fixture();
+    expect((await run(["set", "ENG-2", "--description", "none"])).exitCode).toBe(0);
+    expect(updates).toEqual([{ issueId: "b", input: { description: null } }]);
+  });
+
+  it("refuses an empty description rather than wiping the issue by accident", async () => {
+    // `--description "$(cat missing-file)"` arrives as an empty string.
+    const { run, updates } = await fixture();
+    for (const argv of [
+      ["set", "ENG-2", "--description="],
+      ["set", "ENG-2", "--description", "  \n"],
+      ["set", "ENG-2", "--description"],
+    ]) {
+      const result = await run(argv);
+      expect(result.exitCode).toBe(1);
+      expect(result.output).toContain("--description needs some text, or none");
+    }
+    expect(updates).toEqual([]);
+  });
+});

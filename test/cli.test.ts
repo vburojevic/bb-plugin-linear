@@ -261,6 +261,21 @@ describe("bb linear", () => {
     expect(seen).toEqual(["ENG-1", "none", undefined]);
   });
 
+  it("hands set --description over whole, line breaks and all", async () => {
+    // Found live: an agent with only the CLI could not correct an issue's
+    // description, so it left the fix in a comment for a human to paste in.
+    let seen: string | undefined;
+    await createCliRunner(
+      environment({
+        set: async (args) => {
+          seen = args.description;
+          return { ok: true, message: "ok" };
+        },
+      }),
+    )(["set", "ENG-1", "--description", "## Outcome\n\nTwo steps.\n"], CTX);
+    expect(seen).toBe("## Outcome\n\nTwo steps.\n");
+  });
+
   it("relates two issues, reading the line as a sentence", async () => {
     let seen: Record<string, unknown> = {};
     const result = await createCliRunner(

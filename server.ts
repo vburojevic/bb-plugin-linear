@@ -4423,6 +4423,20 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
           changed.push("title");
         }
 
+        if (args.description !== undefined) {
+          if (args.description === "none") {
+            patch["description"] = null;
+          } else if (args.description.trim() === "") {
+            // `--description "$(cat missing-file)"` arrives empty, and taking
+            // that as "clear it" would wipe the issue by accident.
+            return { ok: false, message: "--description needs some text, or none to clear it." };
+          } else {
+            // Untrimmed: Markdown's line breaks and indentation are content.
+            patch["description"] = args.description;
+          }
+          changed.push("description");
+        }
+
         if (args.project !== undefined) {
           if (args.project === "none") {
             patch["projectId"] = null;
@@ -4511,7 +4525,7 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
           return {
             ok: false,
             message:
-              "Nothing to change. Try --priority, --estimate, --due, --project, --cycle, --title, --label, --unlabel or --parent.",
+              "Nothing to change. Try --priority, --estimate, --due, --project, --cycle, --title, --description, --label, --unlabel or --parent.",
           };
         }
 
