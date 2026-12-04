@@ -31,6 +31,16 @@ import { flagString } from "./cli-args.js";
  * host. `node:fs` is used only for this plugin's own data directory.
  */
 
+/** Linear's own relation types. A parent is not one of them — see `--parent`. */
+export const RELATION_TYPES = ["blocks", "related", "duplicate", "similar"] as const;
+export type RelationType = (typeof RELATION_TYPES)[number];
+
+function isRelationType(value: string | undefined): value is RelationType {
+  return (RELATION_TYPES as readonly string[]).includes(value ?? "");
+}
+
+const RELATE_USAGE = `bb linear relate <ENG-123> <${RELATION_TYPES.join("|")}> <ENG-456>`;
+
 export interface CliEnvironment {
   status(): Promise<StatusReport>;
   doctor(): Promise<readonly DoctorCheck[]>;
@@ -80,6 +90,8 @@ export interface CliEnvironment {
     team: string | undefined;
     assignee: string | undefined;
     priority: number | undefined;
+    /** The issue to file the new one under, as typed. */
+    parent: string | undefined;
     projectId: string | undefined;
   }): Promise<{ ok: boolean; message: string }>;
   issues(args: {
@@ -110,6 +122,17 @@ export interface CliEnvironment {
     title: string | undefined;
     addLabel: string | undefined;
     removeLabel: string | undefined;
+    /** The whole new description, or `none` to clear it. */
+    description: string | undefined;
+    /** An identifier to file the issue under, or `none` to clear its parent. */
+    parent: string | undefined;
+    projectId: string | undefined;
+  }): Promise<{ ok: boolean; message: string }>;
+  /** Direction matters: `identifier` is the one doing the blocking. */
+  relate(args: {
+    identifier: string;
+    type: RelationType;
+    related: string;
     projectId: string | undefined;
   }): Promise<{ ok: boolean; message: string }>;
   webhook(args: {
@@ -185,7 +208,7 @@ export const CLI_COMMANDS: readonly PluginCliCommandInfo[] = [
     name: "create",
     summary: "Create an issue in the bound team",
     usage:
-      "bb linear create <title…> [--description <text>] [--team <KEY>] [--assignee me] [--priority 0-4]",
+      "bb linear create <title…> [--description <text>] [--team <KEY>] [--assignee me] [--priority 0-4] [--parent <ENG-123>]",
   },
   {
     name: "issues",
@@ -215,9 +238,15 @@ export const CLI_COMMANDS: readonly PluginCliCommandInfo[] = [
   },
   {
     name: "set",
-    summary: "Change an issue's priority, estimate, due date, project, cycle, title or labels",
+    summary:
+      "Change an issue's priority, estimate, due date, project, cycle, title, description, labels or parent",
     usage:
-      "bb linear set <ENG-123> [--priority 0-4] [--estimate <n>] [--due YYYY-MM-DD|none] [--project <name|none>] [--cycle <name|none>] [--title <text>] [--label +name|-name] [--bb-project <id>]",
+      "bb linear set <ENG-123> [--priority 0-4] [--estimate <n>] [--due YYYY-MM-DD|none] [--project <name|none>] [--cycle <name|none>] [--title <text>] [--description <text|none>] [--label +name|-name] [--parent <ENG-123|none>] [--bb-project <id>]",
+  },
+  {
+    name: "relate",
+    summary: "Record that one issue blocks, duplicates or relates to another",
+    usage: RELATE_USAGE,
   },
   {
     name: "comment",
@@ -274,6 +303,8 @@ const USAGE = `bb linear — Linear issues, and the bb threads and pull requests
   bb linear move <ENG-123> <s>  Move it to one of its team's states
   bb linear assign <ENG-123> me Assign it
   bb linear set <ENG-123> --priority 1   Change anything else about it
+  bb linear set <ENG-123> --parent <ENG-42>  File it under another issue
+  bb linear relate <ENG-123> blocks <ENG-456>  Relate two issues
   bb linear comment <ENG-123> … Comment on it
   bb linear attach <ENG-123> <url>  Attach a link to it
   bb linear archive <ENG-123> --yes Archive it (reversible in Linear)
@@ -447,6 +478,7 @@ export function createCliRunner(env: CliEnvironment): CliRunner {
             team: flagString(args, "team"),
             assignee: flagString(args, "assignee"),
             priority: priority === undefined ? undefined : readPriority(priority),
+            parent: flagString(args, "parent"),
             projectId: projectId(args, ctx),
           });
           return result.ok ? ok(`${result.message}\n`) : fail(`${result.message}\n`);
@@ -554,6 +586,11 @@ export function createCliRunner(env: CliEnvironment): CliRunner {
             title: flagString(args, "title"),
             addLabel: flagString(args, "label"),
             removeLabel: flagString(args, "unlabel"),
+            // A bare `--description` is passed on as empty so it is refused by
+            // name, not answered with "nothing to change".
+            description:
+              args.flags["description"] === true ? "" : flagString(args, "description"),
+            parent: flagString(args, "parent"),
             // `--project` here is the Linear project to move the issue into,
             // so it cannot also name the bb project. Reading it twice scoped
             // the lookup to a bb project called e.g. "Q4 Roadmap", which has
@@ -561,6 +598,20 @@ export function createCliRunner(env: CliEnvironment): CliRunner {
             // `--bb-project` names the bb project when there is no folder or
             // thread to infer it from.
             projectId: flagString(args, "bb-project") ?? ctx.projectId,
+          });
+          return result.ok ? ok(`${result.message}\n`) : fail(`${result.message}\n`);
+        }
+
+        case "relate": {
+          const [, identifier, type, related] = args.positional;
+          if (identifier === undefined || related === undefined || !isRelationType(type)) {
+            return fail(`Which two issues, and how? ${RELATE_USAGE}`);
+          }
+          const result = await env.relate({
+            identifier,
+            type,
+            related,
+            projectId: projectId(args, ctx),
           });
           return result.ok ? ok(`${result.message}\n`) : fail(`${result.message}\n`);
         }

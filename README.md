@@ -258,7 +258,8 @@ Reads come from the mirror. Writes go to Linear through one gated door and land 
 bb linear status | doctor | budget        connection, diagnosis, rate budget
 bb linear teams | bind | unbind | refresh teams and project bindings
 bb linear issues | issue | create | sync  the mirror, read and written
-bb linear move | assign | set | comment   one issue, changed
+bb linear move | assign | set | comment   one issue, changed (set --parent files it under another)
+bb linear relate                          blocks, related, duplicate, similar
 bb linear attach | archive                links; reversible archive
 bb linear inbox | webhook | forget        inbox; webhooks; leave no trace
 bb linear start | link | unlink | work    threads, current and concurrent work

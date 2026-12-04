@@ -50,6 +50,7 @@ function environment(overrides: Partial<CliEnvironment> = {}): CliEnvironment {
     comment: async () => ({ ok: true, message: "Commented on ENG-1." }),
     create: async () => ({ ok: true, message: "Created ENG-2 — A new issue" }),
     set: async () => ({ ok: true, message: "ENG-1: changed priority." }),
+    relate: async () => ({ ok: true, message: "ENG-1 now blocks ENG-2." }),
     issues: async () => ({
       ok: true,
       rows: [["ENG-1", "In Progress", "An issue", "Ada Lovelace"]],
@@ -227,6 +228,93 @@ describe("bb linear", () => {
       }),
     )(["create", "Something", "--priority", "9"], CTX);
     expect(seen).toBeUndefined();
+  });
+
+  it("hands create --parent over, so a new issue can be filed as a sub-issue", async () => {
+    // Found live: an agent with only the CLI created an issue and had no way
+    // to put it under its parent.
+    let seen: string | undefined;
+    await createCliRunner(
+      environment({
+        create: async (args) => {
+          seen = args.parent;
+          return { ok: true, message: "ok" };
+        },
+      }),
+    )(["create", "A", "sub-issue", "--parent", "ENG-1"], CTX);
+    expect(seen).toBe("ENG-1");
+  });
+
+  it("hands set --parent over, including none to clear it", async () => {
+    const seen: (string | undefined)[] = [];
+    const runner = createCliRunner(
+      environment({
+        set: async (args) => {
+          seen.push(args.parent);
+          return { ok: true, message: "ok" };
+        },
+      }),
+    );
+    await runner(["set", "ENG-2", "--parent", "ENG-1"], CTX);
+    await runner(["set", "ENG-2", "--parent", "none"], CTX);
+    await runner(["set", "ENG-2", "--priority", "1"], CTX);
+    expect(seen).toEqual(["ENG-1", "none", undefined]);
+  });
+
+  it("hands set --description over whole, line breaks and all", async () => {
+    // Found live: an agent with only the CLI could not correct an issue's
+    // description, so it left the fix in a comment for a human to paste in.
+    let seen: string | undefined;
+    await createCliRunner(
+      environment({
+        set: async (args) => {
+          seen = args.description;
+          return { ok: true, message: "ok" };
+        },
+      }),
+    )(["set", "ENG-1", "--description", "## Outcome\n\nTwo steps.\n"], CTX);
+    expect(seen).toBe("## Outcome\n\nTwo steps.\n");
+  });
+
+  it("relates two issues, reading the line as a sentence", async () => {
+    let seen: Record<string, unknown> = {};
+    const result = await createCliRunner(
+      environment({
+        relate: async (args) => {
+          seen = args as unknown as Record<string, unknown>;
+          return { ok: true, message: "ENG-1 now blocks ENG-2." };
+        },
+      }),
+    )(["relate", "ENG-1", "blocks", "ENG-2"], { ...CTX, projectId: "proj_from_cwd" });
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("ENG-1 now blocks ENG-2.");
+    expect(seen).toEqual({
+      identifier: "ENG-1",
+      type: "blocks",
+      related: "ENG-2",
+      projectId: "proj_from_cwd",
+    });
+  });
+
+  it("refuses a relation it does not know rather than guessing one", async () => {
+    let called = false;
+    const runner = createCliRunner(
+      environment({
+        relate: async () => {
+          called = true;
+          return { ok: true, message: "ok" };
+        },
+      }),
+    );
+    for (const argv of [
+      ["relate", "ENG-1", "ENG-2"],
+      ["relate", "ENG-1", "obstructs", "ENG-2"],
+    ]) {
+      const result = await runner(argv, CTX);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("bb linear relate <ENG-123> <blocks|related|duplicate|similar> <ENG-456>");
+    }
+    expect(called).toBe(false);
   });
 
   it("scopes to the project it was run from, not just to --project", async () => {
