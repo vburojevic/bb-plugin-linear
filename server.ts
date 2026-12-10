@@ -4429,7 +4429,13 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
           } else if (args.description.trim() === "") {
             // `--description "$(cat missing-file)"` arrives empty, and taking
             // that as "clear it" would wipe the issue by accident.
-            return { ok: false, message: "--description needs some text, or none to clear it." };
+            // Text that starts with `--` (a Markdown rule, say) reads as the
+            // next flag and arrives here empty too, so say how to pass it.
+            return {
+              ok: false,
+              message:
+                "--description needs some text, or none to clear it. Text that starts with -- goes as --description=<text>.",
+            };
           } else {
             // Untrimmed: Markdown's line breaks and indentation are content.
             patch["description"] = args.description;

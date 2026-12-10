@@ -313,4 +313,14 @@ describe("bb linear set --description", () => {
     }
     expect(updates).toEqual([]);
   });
+
+  it("takes text that starts with -- through --description=", async () => {
+    const { run, updates } = await fixture();
+    const bare = await run(["set", "ENG-2", "--description", "--- Notes"]);
+    expect(bare.exitCode).toBe(1);
+    expect(bare.output).toContain("--description=<text>");
+    expect(updates).toEqual([]);
+    expect((await run(["set", "ENG-2", "--description=--- Notes\n\nKeep it."])).exitCode).toBe(0);
+    expect(updates).toEqual([{ issueId: "b", input: { description: "--- Notes\n\nKeep it." } }]);
+  });
 });
