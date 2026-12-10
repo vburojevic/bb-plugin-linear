@@ -3226,32 +3226,53 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
       rebuildInstruction(threadId);
     }
 
+    /** The full rules for keeping thread work current. Sessions do not carry
+     *  them: `linear_thread_issue` returns them with the thread's state, and
+     *  the linear skill explains them, so a thread pays for them only when it
+     *  does Linear work (#14). */
     const WORK_INSTRUCTIONS = "Keep this thread's Linear work current: when accepting or resuming a new task, call linear_thread_work with action start; use add for concurrent work, focus when changing attention, finish when work on that issue is finished here, and remove for a mistaken link. Start replaces the active set and keeps history; add preserves other active issues. Do this when taking the next task from a queue too. Read linear_thread_issue at the start of a turn when working on Linear tasks; it includes the current revision. Pass expectedRevision when changing work, and re-read on conflict. A mention, research result, or viewing an issue is not task acceptance. These operations change BB only; update Linear status separately for the specific issue when authorized.";
 
-    function rebuildInstruction(threadId: string): void {
+    /** What every session in a bound project carries: a pointer to the
+     *  skill and the one rule that has to fire before the agent thinks of
+     *  opening it, recording a task it accepts. */
+    const WORK_POINTER = "For Linear work, read the linear skill and call linear_thread_issue at the start of the turn. When you accept, resume, switch or finish a Linear task, record it with linear_thread_work.";
+
+    /** The thread's work as identifiers and tones only, never Linear text. */
+    function threadStateSentence(threadId: string): string {
       const view = threadWorkView(threadId, 5);
       const describe = (issue: { identifier: string; issueId: string; tone: string }) =>
         `${safeIssueReference(issue.identifier, issue.issueId)} (${issue.tone})`;
-      instructionCache.set(threadId, [
+      if (view.binding === null && view.active.length === 0 && view.historyCount === 0 &&
+          view.alternates.length === 0) {
+        return "This thread has no Linear work recorded.";
+      }
+      return [
         view.binding === null ? "This thread has no current Linear issue." :
           `Current Linear issue: ${describe(view.binding)} (bound via ${view.binding.origin}).`,
         `Active work: ${view.active.map(describe).join(", ") || "none"}.`,
         `Previous work: ${view.history.slice(0, 5).map(describe).join(", ") || "none"}${view.historyCount > 5 ? ` (${view.historyCount} total)` : ""}.`,
         `Work revision: ${view.revision}.`,
         view.alternates.length === 0 ? "" : `Suggested by user references, not active work: ${view.alternates.map((entry) => safeIssueReference(entry.identifier, entry.issueId)).join(", ")}.`,
-        UNTRUSTED_LINEAR_POLICY,
-        WORK_INSTRUCTIONS,
-      ].filter(Boolean).join(" "));
+      ].filter(Boolean).join(" ");
+    }
+
+    function rebuildInstruction(threadId: string): void {
+      instructionCache.set(threadId, threadStateSentence(threadId));
     }
 
     function rebuildAllInstructions(): void {
       for (const threadId of instructionCache.keys()) rebuildInstruction(threadId);
     }
 
-    bb.agents.contributeInstructions(({ threadId }) =>
-      threadId === undefined || threadId === null ? null :
-        (instructionCache.get(threadId) ?? WORK_INSTRUCTIONS),
-    );
+    /** A project bound to no team has no Linear tools, so it gets none of
+     *  this; `configure` tells it how to bind. A thread whose state is not
+     *  cached yet (a cold start) gets the pointer without a state claim. */
+    bb.agents.contributeInstructions(({ threadId, projectId }) => {
+      if (threadId === undefined || threadId === null) return null;
+      if (scopeFor(projectId, bindingSnapshot).primaryTeamId === null) return null;
+      const state = instructionCache.get(threadId);
+      return state === undefined ? WORK_POINTER : `${state} ${WORK_POINTER}`;
+    });
 
     function threadWorkView(threadId: string, historyLimit = 50) {
       const project = createWorkProjector(store);
@@ -5157,13 +5178,14 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
       },
 
       /**
-       * The thread's own binding, as the same sentence every turn's
-       * instructions carry — one text, two delivery paths, so the tool and
-       * the ambient context can never disagree.
+       * The thread's own binding, as the same state sentence every turn's
+       * instructions carry, so the tool and the ambient context can never
+       * disagree. The tool adds the full work rules, which sessions do not
+       * carry: reading this is where a thread starts its Linear work.
        */
       threadIssue: (threadId) => {
         rebuildInstruction(threadId);
-        return instructionCache.get(threadId)!;
+        return [instructionCache.get(threadId)!, UNTRUSTED_LINEAR_POLICY, WORK_INSTRUCTIONS].join(" ");
       },
 
       workThread: (threadId, action, issue, projectId, expectedRevision) =>
