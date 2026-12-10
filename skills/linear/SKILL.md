@@ -1,6 +1,6 @@
 ---
 name: linear
-description: How to read and write Linear from a bb thread — the team's own vocabulary, the scoping rules, and the two mistakes that look like they worked. Use whenever a task involves a Linear issue, a state change, an assignment, a comment, or starting work from an issue.
+description: How to read and write Linear from a bb thread, with the team's own vocabulary, scoping, and recording this thread's work. Use whenever a task involves a Linear issue, a state change, an assignment, a comment, a saved view, or accepting, starting or finishing work on an issue.
 ---
 
 # Working with Linear from bb
@@ -43,6 +43,14 @@ also deliberate.
 Every read comes from bb's local copy of the workspace and costs no network
 round trip. Search widely, list generously, read the whole issue before acting.
 
+When the question is about "the issue for this work", read
+`linear_thread_issue` instead of searching: the thread's record is
+authoritative and a search is a guess.
+
+A saved view's filter is stored in Linear's internal dialect and is opaque to
+bb. Run the view with `linear_view_run`; never try to rebuild it with
+`linear_issue_list`.
+
 Writes go to Linear. Two things follow:
 
 - **The key may be read-only.** Linear does not expose a key's permissions, so
@@ -59,6 +67,10 @@ With agent writes set to **Full**, the additional tools are
 `linear_issue_relate`, `linear_issue_attach`, `linear_comment_react`,
 `linear_comment_edit`, and `linear_thread_start`. Comment edits are limited to
 the viewer's own comments. There is deliberately no delete or archive tool.
+
+Create an issue when the human asked for one, or when you found something that
+genuinely needs tracking and said so. Filing issues nobody asked for fills
+somebody's tracker with your notes.
 
 ## This thread's Linear work
 

@@ -338,9 +338,7 @@ export function registerTools(bb: BbPluginApi, deps: ToolDeps): void {
   bb.agents.registerTool({
     name: "linear_team_context",
     description:
-      "The bound Linear team's own vocabulary: its workflow states with their ids and types, its labels, its people, its priority names and its estimate scale. Call this before writing anything to Linear.",
-    instructions:
-      "Never guess a Linear state, label or priority name. Call linear_team_context first — a team's column may be called anything, in any language, and the `type` beside each state is what carries the meaning.",
+      "The bound Linear team's own vocabulary: its workflow states with their ids and types, its labels, its people, its priority names and its estimate scale. Call this before writing anything to Linear; never guess a state, label or priority name.",
     parameters: z.object({
       teamKey: z
         .string()
@@ -649,9 +647,7 @@ export function registerTools(bb: BbPluginApi, deps: ToolDeps): void {
   bb.agents.registerTool({
     name: "linear_view_run",
     description:
-      "Run one of the workspace's saved Linear views and list what it returns. Linear runs the filter itself, so the answer matches what the view shows in Linear.",
-    instructions:
-      "A saved view's filter is opaque to bb — it is stored in Linear's internal dialect. Never try to reproduce one with linear_issue_list; run the view.",
+      "Run one of the workspace's saved Linear views and list what it returns. Linear runs the filter itself, so the answer matches what the view shows in Linear; never rebuild a view with linear_issue_list.",
     parameters: z.object({
       viewId: z.string().min(1).describe("The saved view's id."),
     }),
@@ -859,8 +855,6 @@ export function registerTools(bb: BbPluginApi, deps: ToolDeps): void {
     name: "linear_issue_create",
     description:
       "Create a Linear issue in the bound team. Call linear_team_context first if you want to set a state, assignee or labels — a state's name is not its id.",
-    instructions:
-      "Create an issue when the human asked for one, or when you found something that genuinely needs tracking and said so. Filing issues nobody asked for fills somebody's tracker with your notes.",
     parameters: z.object({
       title: z.string().min(1),
       description: z.string().optional().describe("Markdown."),
@@ -1046,9 +1040,7 @@ export function registerTools(bb: BbPluginApi, deps: ToolDeps): void {
   bb.agents.registerTool({
     name: "linear_thread_issue",
     description:
-      "Read this thread's current issue, all active issues, previous work, suggestions and work revision.",
-    instructions:
-      "Prefer linear_thread_issue over searching when the question is about 'the issue for this work' — the binding is authoritative and search is a guess.",
+      "Read this thread's current issue, all active issues, previous work, suggestions and work revision, with the rules for recording work. The authoritative answer to 'the issue for this work'; prefer it over searching.",
     parameters: z.object({}),
     presentation: {
       label: {
@@ -1067,7 +1059,6 @@ export function registerTools(bb: BbPluginApi, deps: ToolDeps): void {
   bb.agents.registerTool({
     name: "linear_thread_work",
     description: "Record this thread's current Linear work. Start replaces active work and keeps history; add tracks concurrent work; focus changes the current issue; finish ends work here without changing Linear status; remove dismisses a mistaken link; clear finishes all work here. Read linear_thread_issue for the revision.",
-    instructions: "Call when accepting or resuming a Linear task, changing focus, or finishing work, including taking the next task from a queue. Mere mentions and issue reads are not task acceptance. Keep BB work and Linear workflow status separate.",
     parameters: z.object({ action: z.enum(WORK_ACTIONS),
       issue: z.string().min(1).nullable().describe("Issue identifier, id or URL. Null only for clear."),
       expectedRevision: z.number().int().nonnegative().optional().describe("Revision from linear_thread_issue; re-read and retry on conflict."),
