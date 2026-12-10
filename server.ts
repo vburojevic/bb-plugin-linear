@@ -4276,6 +4276,9 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
         const issue = store.issue(result.detail.id);
         if (issue === null) return { ok: false, text: `No issue called ${identifier}.` };
         const issueComments = comments ? store.comments(issue.id) : [];
+        // Shown from the child's side too: a link made with `set --parent` or
+        // `relate` has to be readable back from the issue it was made on.
+        const parent = issue.parentId === null ? null : store.issue(issue.parentId);
         return {
           ok: true,
           text: issueDetailText(
@@ -4288,6 +4291,8 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
             ),
             {
               ...(comments ? { comments: issueComments } : {}),
+              parent: parent === null ? null : { identifier: parent.identifier, title: parent.title },
+              relations: store.relationsFor(issue.id),
               subIssues: result.detail.subIssues.map((child) => ({
                 identifier: child.identifier,
                 title: child.title,
@@ -4507,11 +4512,30 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
           changed.push("labels");
         }
 
+        if (args.parent !== undefined) {
+          if (args.parent.trim() === "") {
+            return { ok: false, message: "--parent needs an issue such as ENG-42, or none to clear it." };
+          }
+          if (args.parent === "none") {
+            patch["parentId"] = null;
+          } else {
+            // Read scope, as the agent tool has it: the project must be able
+            // to see the parent, and need not be able to change it.
+            const parent = await resolveInScope(args.parent, target.scope, "read");
+            if ("message" in parent) return { ok: false, message: parent.message };
+            if (parent.issue.id === issue.id) {
+              return { ok: false, message: `${issue.identifier} cannot be its own parent.` };
+            }
+            patch["parentId"] = parent.issue.id;
+          }
+          changed.push("parent");
+        }
+
         if (changed.length === 0) {
           return {
             ok: false,
             message:
-              "Nothing to change. Try --priority, --estimate, --due, --project, --cycle, --title, --label or --unlabel.",
+              "Nothing to change. Try --priority, --estimate, --due, --project, --cycle, --title, --label, --unlabel or --parent.",
           };
         }
 
@@ -4520,6 +4544,36 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
           return {
             ok: true,
             message: `${issue.identifier}: changed ${joinSentence([...new Set(changed)])}.`,
+          };
+        } catch (error) {
+          return { ok: false, message: describeError(error) };
+        }
+      },
+
+      relate: async ({ identifier, type, related, projectId }) => {
+        // Both ends for a write, as the agent tool has it: a relation shows on
+        // both issues, so it changes both.
+        const from = await resolveForWrite(identifier, projectId);
+        if ("message" in from) return { ok: false, message: from.message };
+        const to = await resolveForWrite(related, projectId);
+        if ("message" in to) return { ok: false, message: to.message };
+        if (from.issue.id === to.issue.id) {
+          return { ok: false, message: `${from.issue.identifier} cannot be related to itself.` };
+        }
+        try {
+          await relateIssues(mutations, {
+            issueId: from.issue.id,
+            relatedIssueId: to.issue.id,
+            type,
+          });
+          return {
+            ok: true,
+            message:
+              type === "blocks"
+                ? `${from.issue.identifier} now blocks ${to.issue.identifier}.`
+                : type === "duplicate"
+                  ? `${from.issue.identifier} is now marked a duplicate of ${to.issue.identifier}.`
+                  : `${from.issue.identifier} is now marked ${type} to ${to.issue.identifier}.`,
           };
         } catch (error) {
           return { ok: false, message: describeError(error) };
@@ -4541,7 +4595,7 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
         }
       },
 
-      create: async ({ title, description, team, assignee, priority, projectId: project }) => {
+      create: async ({ title, description, team, assignee, priority, parent, projectId: project }) => {
         const current = scopeFor(
           project ?? (await defaultProjectId()) ?? "",
           store.bindings(),
@@ -4595,6 +4649,20 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
           };
         }
 
+        // Before the create, not after: an issue filed at the top level
+        // because its parent was mistyped is one nobody goes looking for.
+        let parentIssue: NonNullable<ReturnType<Store["issue"]>> | null = null;
+        if (parent !== undefined) {
+          if (parent.trim() === "") {
+            return { ok: false, message: "--parent needs an issue such as ENG-42. Nothing was created." };
+          }
+          const resolved = await resolveInScope(parent, current, "read");
+          if ("message" in resolved) {
+            return { ok: false, message: `${resolved.message} Nothing was created.` };
+          }
+          parentIssue = resolved.issue;
+        }
+
         const viewer = store.viewer([target.id]);
         try {
           const issue = await createIssue(mutations, clientForTeam, {
@@ -4603,13 +4671,14 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
             ...(description === undefined ? {} : { description }),
             ...(assignee === "me" && viewer !== null ? { assigneeId: viewer.id } : {}),
             ...(priority === undefined ? {} : { priority }),
+            ...(parentIssue === null ? {} : { parentId: parentIssue.id }),
             clientId: clientId(),
           });
           return {
             ok: true,
             message: `Created ${issue.identifier} — ${issue.title}${
-              issue.url === null ? "" : `\n${issue.url}`
-            }`,
+              parentIssue === null ? "" : `, under ${parentIssue.identifier}`
+            }${issue.url === null ? "" : `\n${issue.url}`}`,
           };
         } catch (error) {
           return { ok: false, message: describeError(error) };
@@ -4989,6 +5058,13 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
       };
     }
 
+    /** An issue resolved for a command, with the scope it was resolved in. */
+    interface ResolvedIssue {
+      issue: NonNullable<ReturnType<Store["issue"]>>;
+      team: { name: string };
+      scope: ReturnType<typeof scopeFor>;
+    }
+
     /**
      * Resolve an issue for a write, and check the project's write set.
      *
@@ -5004,7 +5080,7 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
       // The flag that names the bb project. `set` spells it `--bb-project`,
       // because its `--project` is the Linear project to move the issue into.
       projectFlag: "--project" | "--bb-project" = "--project",
-    ): Promise<{ issue: NonNullable<ReturnType<Store["issue"]>>; team: { name: string } } | { message: string }> {
+    ): Promise<ResolvedIssue | { message: string }> {
       const boundProjects = [...new Set(bindingSnapshot.map((row) => row.projectId))];
       const resolved = projectId ?? (boundProjects.length === 1 ? boundProjects[0] : undefined);
       if (resolved === undefined) {
@@ -5016,15 +5092,29 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
         };
       }
 
-      const scope = scopeFor(resolved, bindingSnapshot);
+      return resolveInScope(identifier, scopeFor(resolved, bindingSnapshot), "write");
+    }
+
+    /**
+     * Resolve an issue against a scope already worked out.
+     *
+     * `read` is for an issue a write only points at — a parent — which the
+     * project must be able to see but need not be able to change.
+     */
+    async function resolveInScope(
+      identifier: string,
+      scope: ReturnType<typeof scopeFor>,
+      action: "read" | "write",
+    ): Promise<ResolvedIssue | { message: string }> {
+      const permitted = action === "write" ? scope.writeTeamIds : scope.readTeamIds;
       let issue = store.issue(identifier);
-      if (issue !== null && !scope.writeTeamIds.includes(issue.teamId)) issue = null;
+      if (issue !== null && !permitted.includes(issue.teamId)) issue = null;
       if (issue === null) {
         // Every identifier match, because ENG-42 can exist in two connected
         // workspaces at once — and a WRITE that inherits whichever row the
         // index favours lands on the other company's board.
         const matches = store.issuesByIdentifier(identifier);
-        const inScope = matches.filter((row) => scope.writeTeamIds.includes(row.teamId));
+        const inScope = matches.filter((row) => permitted.includes(row.teamId));
         if (inScope.length > 1) {
           const sides = inScope
             .map(
@@ -5041,14 +5131,14 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
       if (issue === null) {
         issue = await lifetime.runAsync(
           "issue",
-          () => refreshIssue(identifier, scope.writeTeamIds),
+          () => refreshIssue(identifier, permitted),
           null,
         );
       }
       if (issue === null) return { message: `No issue called ${identifier}.` };
       const team = store.team(issue.teamId);
-      if (!scope.writeTeamIds.includes(issue.teamId)) {
-        const allowed = scope.writeTeamIds
+      if (!permitted.includes(issue.teamId)) {
+        const allowed = permitted
           .map((id) => store.team(id))
           .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
         return {
@@ -5056,12 +5146,12 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
             identifier: issue.identifier,
             targetTeam: { name: team?.name ?? "another team", key: team?.key ?? "?" },
             allowed: allowed.map((entry) => ({ name: entry.name, key: entry.key })),
-            action: "write",
+            action,
           }),
         };
       }
 
-      return { issue, team: { name: team?.name ?? "that team" } };
+      return { issue, team: { name: team?.name ?? "that team" }, scope };
     }
 
     /**
