@@ -163,6 +163,22 @@ describe("bb linear create --parent", () => {
     expect((await run(["create", "On", "its", "own"])).exitCode).toBe(0);
     expect(creates[0]).not.toHaveProperty("parentId");
   });
+
+  it("creates nothing when --parent is given no issue", async () => {
+    // `--parent "$PARENT"` with the variable unset, or `--parent --priority 1`:
+    // dropping the flag would file the issue at the top level.
+    const { run, creates } = await fixture();
+    for (const argv of [
+      ["create", "A", "sub-issue", "--parent"],
+      ["create", "A", "sub-issue", "--parent", "--priority", "1"],
+      ["create", "A", "sub-issue", "--parent", ""],
+    ]) {
+      const result = await run(argv);
+      expect(result.exitCode).toBe(1);
+      expect(result.output).toContain("--parent needs an issue such as ENG-42. Nothing was created.");
+    }
+    expect(creates).toEqual([]);
+  });
 });
 
 describe("bb linear set --parent", () => {
@@ -194,6 +210,14 @@ describe("bb linear set --parent", () => {
     expect(result.exitCode).toBe(1);
     expect(updates).toEqual([]);
   });
+
+  it("changes nothing when --parent is given no issue", async () => {
+    const { run, updates } = await fixture();
+    const result = await run(["set", "ENG-2", "--parent", "--priority", "1"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.output).toContain("--parent needs an issue such as ENG-42, or none to clear it.");
+    expect(updates).toEqual([]);
+  });
 });
 
 describe("bb linear relate", () => {
@@ -210,6 +234,13 @@ describe("bb linear relate", () => {
     const result = await run(["relate", "ENG-1", "related", "ENG-2"]);
     expect(relations).toEqual([{ issueId: "a", relatedIssueId: "b", type: "related" }]);
     expect(result.output).toContain("ENG-1 is now marked related to ENG-2.");
+  });
+
+  it("reads a duplicate as a sentence", async () => {
+    const { run, relations } = await fixture();
+    const result = await run(["relate", "ENG-2", "duplicate", "ENG-1"]);
+    expect(relations).toEqual([{ issueId: "b", relatedIssueId: "a", type: "duplicate" }]);
+    expect(result.output).toContain("ENG-2 is now marked a duplicate of ENG-1.");
   });
 
   it("refuses an issue outside the project's teams", async () => {
@@ -243,6 +274,12 @@ describe("bb linear issue", () => {
     const other = await run(["issue", "ENG-1"]);
     expect(other.output).toContain("blocked by: ENG-2 — An issue");
     expect(other.output).not.toContain("Parent:");
+  });
+
+  it("reads a similar relation back as similar, not related", async () => {
+    const { run } = await fixture();
+    expect((await run(["relate", "ENG-2", "similar", "ENG-1"])).exitCode).toBe(0);
+    expect((await run(["issue", "ENG-2"])).output).toContain("similar: ENG-1 — An issue");
   });
 });
 

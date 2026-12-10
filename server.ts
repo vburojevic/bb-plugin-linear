@@ -4506,6 +4506,9 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
         }
 
         if (args.parent !== undefined) {
+          if (args.parent.trim() === "") {
+            return { ok: false, message: "--parent needs an issue such as ENG-42, or none to clear it." };
+          }
           if (args.parent === "none") {
             patch["parentId"] = null;
           } else {
@@ -4561,7 +4564,9 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
             message:
               type === "blocks"
                 ? `${from.issue.identifier} now blocks ${to.issue.identifier}.`
-                : `${from.issue.identifier} is now marked ${type} to ${to.issue.identifier}.`,
+                : type === "duplicate"
+                  ? `${from.issue.identifier} is now marked a duplicate of ${to.issue.identifier}.`
+                  : `${from.issue.identifier} is now marked ${type} to ${to.issue.identifier}.`,
           };
         } catch (error) {
           return { ok: false, message: describeError(error) };
@@ -4641,6 +4646,9 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
         // because its parent was mistyped is one nobody goes looking for.
         let parentIssue: NonNullable<ReturnType<Store["issue"]>> | null = null;
         if (parent !== undefined) {
+          if (parent.trim() === "") {
+            return { ok: false, message: "--parent needs an issue such as ENG-42. Nothing was created." };
+          }
           const resolved = await resolveInScope(parent, current, "read");
           if ("message" in resolved) {
             return { ok: false, message: `${resolved.message} Nothing was created.` };
