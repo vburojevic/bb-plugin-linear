@@ -3243,7 +3243,7 @@ export function createPlugin(makeClient: LinearClientFactory = createLinearClien
       const describe = (issue: { identifier: string; issueId: string; tone: string }) =>
         `${safeIssueReference(issue.identifier, issue.issueId)} (${issue.tone})`;
       if (view.binding === null && view.active.length === 0 && view.historyCount === 0 &&
-          view.alternates.length === 0) {
+          view.alternates.length === 0 && view.revision === 0) {
         return "This thread has no Linear work recorded.";
       }
       return [

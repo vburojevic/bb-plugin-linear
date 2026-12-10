@@ -48,7 +48,7 @@ describe("security remediation regressions", () => {
 
     const server = source("server.ts");
     const instruction = server.slice(
-      server.indexOf("function rebuildInstruction"),
+      server.indexOf("function threadStateSentence"),
       server.indexOf("function rebuildAllInstructions"),
     );
     expect(instruction).not.toContain("issue.title");

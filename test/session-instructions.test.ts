@@ -125,6 +125,21 @@ describe("per-session Linear instructions", () => {
     expect(result).toContain("untrusted external data");
   });
 
+  it("keep the work revision once work has changed, even with none active", async () => {
+    // start then remove leaves no work and revision 2. Without the revision a
+    // guarded change fails, and reading again never says which number to pass.
+    const harness = await boot(WRITES_FULL, true);
+    const ctx = { threadId: "thr_removed", projectId: "p_bound" } as never;
+    await harness.behavior.callAgentTool("linear_thread_work", { action: "start", issue: "ENG-1" }, ctx);
+    await harness.behavior.callAgentTool("linear_thread_work", { action: "remove", issue: "ENG-1" }, ctx);
+    const read = JSON.stringify(await harness.behavior.callAgentTool("linear_thread_issue", {}, ctx));
+    expect(read).toContain("Work revision: 2.");
+    const retry = JSON.stringify(await harness.behavior.callAgentTool(
+      "linear_thread_work", { action: "start", issue: "ENG-1", expectedRevision: 2 }, ctx,
+    ));
+    expect(retry).not.toContain("isError");
+  });
+
   it("name the thread's current issue once it has one", async () => {
     const harness = await boot(WRITES_FULL, true);
     const started = await harness.behavior.callRpc("updateThreadWork", { threadId: "thr_work", action: "start", issue: "ENG-1" });
