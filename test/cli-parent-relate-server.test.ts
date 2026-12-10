@@ -241,6 +241,9 @@ describe("bb linear relate", () => {
     const result = await run(["relate", "ENG-2", "duplicate", "ENG-1"]);
     expect(relations).toEqual([{ issueId: "b", relatedIssueId: "a", type: "duplicate" }]);
     expect(result.output).toContain("ENG-2 is now marked a duplicate of ENG-1.");
+    // Read back from both sides, in the direction it was recorded.
+    expect((await run(["issue", "ENG-2"])).output).toContain("duplicate of: ENG-1");
+    expect((await run(["issue", "ENG-1"])).output).toContain("duplicated by: ENG-2");
   });
 
   it("refuses an issue outside the project's teams", async () => {
