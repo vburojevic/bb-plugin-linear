@@ -122,6 +122,8 @@ export interface CliEnvironment {
     title: string | undefined;
     addLabel: string | undefined;
     removeLabel: string | undefined;
+    /** The whole new description, or `none` to clear it. */
+    description: string | undefined;
     /** An identifier to file the issue under, or `none` to clear its parent. */
     parent: string | undefined;
     projectId: string | undefined;
@@ -236,9 +238,10 @@ export const CLI_COMMANDS: readonly PluginCliCommandInfo[] = [
   },
   {
     name: "set",
-    summary: "Change an issue's priority, estimate, due date, project, cycle, title, labels or parent",
+    summary:
+      "Change an issue's priority, estimate, due date, project, cycle, title, description, labels or parent",
     usage:
-      "bb linear set <ENG-123> [--priority 0-4] [--estimate <n>] [--due YYYY-MM-DD|none] [--project <name|none>] [--cycle <name|none>] [--title <text>] [--label +name|-name] [--parent <ENG-123|none>] [--bb-project <id>]",
+      "bb linear set <ENG-123> [--priority 0-4] [--estimate <n>] [--due YYYY-MM-DD|none] [--project <name|none>] [--cycle <name|none>] [--title <text>] [--description <text|none>] [--label +name|-name] [--parent <ENG-123|none>] [--bb-project <id>]",
   },
   {
     name: "relate",
@@ -584,6 +587,10 @@ export function createCliRunner(env: CliEnvironment): CliRunner {
             project: flagString(args, "project"),
             cycle: flagString(args, "cycle"),
             title: flagString(args, "title"),
+            // A bare `--description` is passed on as empty so it is refused by
+            // name, not answered with "nothing to change".
+            description:
+              args.flags["description"] === true ? "" : flagString(args, "description"),
             addLabel: flagString(args, "label"),
             removeLabel: flagString(args, "unlabel"),
             // A bare `--parent` is passed on as empty so it is refused by

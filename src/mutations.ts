@@ -35,7 +35,8 @@ export interface IssuePatch {
   readonly milestoneId?: string | null;
   readonly dueDate?: string | null;
   readonly title?: string;
-  readonly description?: string;
+  /** `null` clears it. */
+  readonly description?: string | null;
   readonly parentId?: string | null;
   /** Label ids to add and remove, computed by the caller from the difference
    *  between what it read and what the user chose. */
