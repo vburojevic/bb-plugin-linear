@@ -4,10 +4,10 @@ import { describeError } from "../linear/errors.js";
 /**
  * Where the pull-request facts come from.
  *
- * bb 0.47 deleted `bb.sdk.environments.pullRequest` and moved GitHub pull
- * requests into its bundled GitHub PR Status plugin, which is built in and on
- * by default. Its `pullRequests` RPC is a keyed read with the same three-way
- * union the old method returned, so the runner's decision logic is unchanged.
+ * bb 0.47 moved GitHub pull requests out of the environments SDK and into its
+ * bundled GitHub PR Status plugin, which is built in and on by default. Its
+ * `pullRequests` RPC is a keyed read with the same three-way union the old
+ * method returned, so the runner's decision logic is unchanged.
  */
 export const GITHUB_PR_STATUS_PLUGIN_ID = "bb--github-pr-status";
 

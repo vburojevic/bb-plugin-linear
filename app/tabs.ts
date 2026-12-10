@@ -1,5 +1,5 @@
 /**
- * The issue tab, as `experimental_panel.openTab` and
+ * The issue tab, as a callback's `panel.openTab` and
  * `experimental_useAppPanel().openTab` name it. The id is the retired
  * `threadPanelAction`'s, so tabs saved before the move still restore.
  */

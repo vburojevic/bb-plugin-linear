@@ -125,18 +125,18 @@ export default definePluginApp((app) => {
     id: "open-issue",
     title: "Open in Linear",
     icon: "Layers",
-    run: ({ message, selectedText, experimental_panel }) => {
+    run: ({ message, selectedText, panel }) => {
       const source =
         selectedText !== undefined && selectedText !== "" ? selectedText : message.text;
       const { identifiers } = identifiersInText(source);
       if (identifiers.length === 0) {
         // No identifier named is not a failure: fall back to this thread's
         // own issue, which is what "Linear" means on such a message.
-        experimental_panel.openTab({ tab: ISSUE_TAB });
+        panel.openTab({ tab: ISSUE_TAB });
         return;
       }
       for (const identifier of identifiers) {
-        experimental_panel.openTab({
+        panel.openTab({
           tab: ISSUE_TAB,
           title: identifier,
           params: { issueId: identifier },
