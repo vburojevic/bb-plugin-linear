@@ -125,7 +125,7 @@ export function issueDetailText(
               ? relation.inverse ? "blocked by" : "blocks"
               : relation.type === "duplicate"
                 ? relation.inverse ? "duplicates" : "duplicate of"
-                : "related";
+                : relation.type === "similar" ? "similar" : "related";
           return `  ${label}: ${relation.identifier ?? relation.counterpartId} — ${relation.title ?? "Unknown issue"}`;
         })
         .join("\n")}`,

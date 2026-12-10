@@ -475,7 +475,10 @@ export function createCliRunner(env: CliEnvironment): CliRunner {
             team: flagString(args, "team"),
             assignee: flagString(args, "assignee"),
             priority: priority === undefined ? undefined : readPriority(priority),
-            parent: flagString(args, "parent"),
+            // A bare `--parent` is passed on as empty so it is refused by
+            // name rather than dropped: dropped, it files the issue at the
+            // top level, which is what the flag exists to prevent.
+            parent: args.flags["parent"] === true ? "" : flagString(args, "parent"),
             projectId: projectId(args, ctx),
           });
           return result.ok ? ok(`${result.message}\n`) : fail(`${result.message}\n`);
@@ -583,7 +586,10 @@ export function createCliRunner(env: CliEnvironment): CliRunner {
             title: flagString(args, "title"),
             addLabel: flagString(args, "label"),
             removeLabel: flagString(args, "unlabel"),
-            parent: flagString(args, "parent"),
+            // A bare `--parent` is passed on as empty so it is refused by
+            // name rather than dropped: dropped, it files the issue at the
+            // top level, which is what the flag exists to prevent.
+            parent: args.flags["parent"] === true ? "" : flagString(args, "parent"),
             // `--project` here is the Linear project to move the issue into,
             // so it cannot also name the bb project. Reading it twice scoped
             // the lookup to a bb project called e.g. "Q4 Roadmap", which has
